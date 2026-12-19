@@ -10,6 +10,13 @@ Versions follow [semantic versioning](https://semver.org/). The version in
   after about 8 seconds, so the adapter shows as in range but never connects.
   The integration now asks for a slower interval (30-50 ms) on every
   connection. Seen on a KONNWEI KW905.
+- **Adapters that report ELM327 v1.5 or similar** may not be able to clear
+  their receive filter. After the first round of manufacturer-specific
+  readings, standard readings and trouble codes then came from one module only,
+  so engine codes could be missed. The adapter is now reset instead.
+- When several modules answer a standard request with different values, the one
+  most of them agree on is used. **Distance since codes cleared** could jump
+  between two values while the car was parked.
 - The slower interval needs a proxy on recent ESPHome firmware. Where it can't
   be changed, the connection works as it did before.
 

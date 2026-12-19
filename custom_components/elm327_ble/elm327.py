@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -78,13 +79,18 @@ def clean_lines(raw: bytes) -> list[str]:
 
 
 def mode01_payload(raw: bytes, pid: int) -> bytes | None:
-    """Data bytes of the first ECU's answer to `01 <pid>`, or None if nobody answered."""
+    """Data bytes of the answer to `01 <pid>`, or None if nobody answered.
+
+    Several ECUs can answer, in any order, and each keeps its own distance counters. The
+    answer most of them give wins, or the first one if they all differ.
+    """
     prefix = f"41{pid:02X}"
+    answers: Counter[bytes] = Counter()
     for line in clean_lines(raw):
         if line.startswith(prefix) and re.fullmatch(r"[0-9A-F]+", line):
             data = line[len(prefix):]
-            return bytes.fromhex(data[: len(data) // 2 * 2])
-    return None
+            answers[bytes.fromhex(data[: len(data) // 2 * 2])] += 1
+    return answers.most_common(1)[0][0] if answers else None
 
 
 def service_payload(raw: bytes, service: int, pid: str) -> bytes | None:
@@ -213,6 +219,9 @@ class Elm327:
         """Subscribe and reset the adapter to terse output. Returns its version string."""
         await relax_connection(self._client)
         await self._client.start_notify(self._rx, self._on_notify)
+        return await self._reset()
+
+    async def _reset(self) -> str:
         reply = (await self.command("ATZ", timeout=5)).decode("ascii", "ignore")
         self._target = None
         for cmd in ("ATE0", "ATL0", "ATS0", "ATH0"):
@@ -268,8 +277,11 @@ class Elm327:
         """Back to the functional address and any receiver, for mode 01 and 03."""
         if self._target is not None:
             await self.command("ATSH7DF")
-            await self.command("ATCRA")
-            if self._target[2]:
+            if b"?" in await self.command("ATCRA"):
+                # Older ELM327 versions can't clear the receive filter this way, and would
+                # go on hearing only the last module asked.
+                await self._reset()
+            elif self._target[2]:
                 await self.command("ATFCSM0")
             self._target = None
 

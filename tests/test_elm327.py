@@ -156,3 +156,19 @@ def test_relax_connection_is_optional():
     client = _Client(elm327.BleakError("refused"))
     asyncio.run(elm327.relax_connection(client))
     assert len(client.calls) == 1
+
+
+def test_mode01_takes_the_answer_most_ecus_give():
+    # A Haval Jolion HEV: the engine's counter differs from the two hybrid modules'.
+    for raw in (b"41317D74\r41317D46\r41317D46\r\r>", b"41317D46\r41317D74\r41317D46\r\r>"):
+        assert elm327.mode01_payload(raw, 0x31) == bytes.fromhex("7D46")
+    assert elm327.mode01_payload(b"410550\r410551\r\r>", 0x05) == b"\x50"
+
+
+def test_broadcast_resets_an_adapter_that_cannot_clear_its_filter():
+    elm = _Recorder({"ATCRA": b"?\r\r>"})
+    asyncio.run(elm.request(0x7E1, 0x7E9, 0x22, 0x6901, 2))
+    elm.sent.clear()
+    asyncio.run(elm.broadcast())
+    assert elm.sent == ["ATSH7DF", "ATCRA", "ATZ", "ATE0", "ATL0", "ATS0", "ATH0"]
+    assert elm._target is None
