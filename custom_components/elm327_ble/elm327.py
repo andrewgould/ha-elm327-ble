@@ -6,14 +6,25 @@ Nothing in here imports Home Assistant, so the parsing can be tested on its own.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from bleak import BleakClient
 from bleak.backends.characteristic import BleakGATTCharacteristic
+from bleak.exc import BleakError
+
+_LOGGER = logging.getLogger(__name__)
 
 PROMPT = b">"
+
+# Connection interval min and max (1.25 ms units), latency, supervision timeout (10 ms
+# units): 30-50 ms and 6 s. ESPHome proxies settle on 8.75-11.25 ms, and some adapters
+# (KONNWEI KW905) stop answering at that rate until the link times out.
+CONNECTION_PARAMS = (24, 40, 0, 600)
+# Time for the new interval to take effect before anything else is sent.
+CONNECTION_PARAMS_SETTLE = 0.3
 
 # (service, notify characteristic, write characteristic). The same short UUID
 # can appear in more than one service (the Veepeak has a second FFF1 in a vendor
@@ -152,6 +163,22 @@ def parse_voltage(raw: bytes) -> float:
     raise Elm327Error(f"unexpected ATRV reply {raw!r}")
 
 
+async def relax_connection(client: BleakClient) -> None:
+    """Ask for a connection interval slow enough for every adapter.
+
+    Does nothing where Home Assistant or the Bluetooth adapter can't change it.
+    """
+    set_params = getattr(client, "set_connection_params", None)
+    if set_params is None:
+        return
+    try:
+        await set_params(*CONNECTION_PARAMS)
+    except (BleakError, NotImplementedError, TimeoutError) as err:
+        _LOGGER.debug("Connection interval not changed: %s", err)
+        return
+    await asyncio.sleep(CONNECTION_PARAMS_SETTLE)
+
+
 def find_characteristics(
     client: BleakClient,
 ) -> tuple[BleakGATTCharacteristic, BleakGATTCharacteristic]:
@@ -184,6 +211,7 @@ class Elm327:
 
     async def start(self) -> str:
         """Subscribe and reset the adapter to terse output. Returns its version string."""
+        await relax_connection(self._client)
         await self._client.start_notify(self._rx, self._on_notify)
         reply = (await self.command("ATZ", timeout=5)).decode("ascii", "ignore")
         self._target = None

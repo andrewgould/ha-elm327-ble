@@ -130,3 +130,29 @@ def test_request_with_flow_control():
         "ATSH750", "ATCRA758", "ATFCSH750", "ATFCSD300000", "ATFCSM1", "2130",
         "ATSH7DF", "ATCRA", "ATFCSM0",
     ]
+
+
+class _Client:
+    def __init__(self, error=None):
+        self.error = error
+        self.calls = []
+
+    async def set_connection_params(self, *params):
+        self.calls.append(params)
+        if self.error:
+            raise self.error
+
+
+def test_relax_connection_asks_for_a_slow_interval(monkeypatch):
+    monkeypatch.setattr(elm327, "CONNECTION_PARAMS_SETTLE", 0)
+    client = _Client()
+    asyncio.run(elm327.relax_connection(client))
+    assert client.calls == [(24, 40, 0, 600)]
+
+
+def test_relax_connection_is_optional():
+    """An older Home Assistant has no such method, and a proxy may refuse the change."""
+    asyncio.run(elm327.relax_connection(object()))
+    client = _Client(elm327.BleakError("refused"))
+    asyncio.run(elm327.relax_connection(client))
+    assert len(client.calls) == 1

@@ -116,6 +116,7 @@ and 18F0 (18F1/18F2).
 ## Tested with
 
 - Veepeak OBDCheck BLE (reports itself as ELM327 v2.2, service FFF0)
+- KONNWEI KW905 (reports itself as ELM327 v1.5, service FFF0), from version 1.2.1
 - 2022 Mazda CX-9 (ISO 15765-4 CAN, 11 bit, 500 kbaud). Through standard OBD-II
   it offers fuel level, odometer and coolant temperature, but not oil or outside
   temperature; its OBDb signal set adds the rest.

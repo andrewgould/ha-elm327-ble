@@ -3,6 +3,16 @@
 Versions follow [semantic versioning](https://semver.org/). The version in
 `manifest.json` is what HACS installs, and each release tag must match it.
 
+## 1.2.1
+
+- **Adapters that connect but never answer.** Some adapters go silent at the
+  fast connection interval ESPHome Bluetooth proxies use, and the link drops
+  after about 8 seconds, so the adapter shows as in range but never connects.
+  The integration now asks for a slower interval (30-50 ms) on every
+  connection. Seen on a KONNWEI KW905.
+- The slower interval needs a proxy on recent ESPHome firmware. Where it can't
+  be changed, the connection works as it did before.
+
 ## 1.2.0
 
 - **Any car OBDb knows.** The **Vehicle** option now lists the 467 cars whose

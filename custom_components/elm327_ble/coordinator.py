@@ -202,6 +202,9 @@ class Elm327Coordinator(DataUpdateCoordinator[CarState]):
         client = await establish_connection(
             BleakClientWithServiceCache, device, self.config_entry.title,
             disconnected_callback=self._on_disconnect, max_attempts=3,
+            # Reusing cached services starts the link at the proxy's fast interval, which
+            # some adapters drop before relax_connection() can slow it down.
+            use_services_cache=False,
             ble_device_callback=lambda: bluetooth.async_ble_device_from_address(
                 self.hass, self.address, True) or device,
         )

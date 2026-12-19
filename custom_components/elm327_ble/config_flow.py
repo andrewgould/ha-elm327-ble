@@ -42,7 +42,7 @@ async def _probe(hass, address: str) -> str:
     if device is None:
         raise TimeoutError("not in range")
     client = await establish_connection(BleakClientWithServiceCache, device, address,
-                                        max_attempts=3)
+                                        max_attempts=3, use_services_cache=False)
     try:
         return await Elm327(client).start()
     finally:
