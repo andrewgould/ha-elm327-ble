@@ -172,3 +172,21 @@ def test_broadcast_resets_an_adapter_that_cannot_clear_its_filter():
     asyncio.run(elm.broadcast())
     assert elm.sent == ["ATSH7DF", "ATCRA", "ATZ", "ATE0", "ATL0", "ATS0", "ATH0"]
     assert elm._target is None
+
+
+def test_monitor_status_counts_every_ecu():
+    # Only the engine has the light on: the others must not outvote it.
+    elm = _Recorder({"0101": b"410100000000\r410182000000\r410100000000\r\r>"})
+    assert asyncio.run(elm.monitor_status()) == (True, 2)
+    assert asyncio.run(_Recorder({"0101": b"NO DATA\r\r>"}).monitor_status()) is None
+
+
+def test_supported_joins_every_ecus_list():
+    # A Haval Jolion HEV: only the engine offers the fuel level (2F).
+    elm = _Recorder({
+        "0100": b"410098188001\r4100BE3EA813\r410098188001\r\r>",
+        "0120": b"412000000001\r4120801FB011\r412080018001\r\r>",
+        "0140": b"NO DATA\r\r>",
+    })
+    pids = asyncio.run(elm.supported())
+    assert {0x01, 0x05, 0x1F, 0x2F, 0x31, 0x40} <= pids

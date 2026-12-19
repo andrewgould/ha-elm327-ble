@@ -78,18 +78,24 @@ def clean_lines(raw: bytes) -> list[str]:
     return lines
 
 
+def mode01_payloads(raw: bytes, pid: int) -> list[bytes]:
+    """Data bytes of every ECU's answer to `01 <pid>`, in the order they arrived."""
+    prefix = f"41{pid:02X}"
+    payloads = []
+    for line in clean_lines(raw):
+        if line.startswith(prefix) and re.fullmatch(r"[0-9A-F]+", line):
+            data = line[len(prefix):]
+            payloads.append(bytes.fromhex(data[: len(data) // 2 * 2]))
+    return payloads
+
+
 def mode01_payload(raw: bytes, pid: int) -> bytes | None:
-    """Data bytes of the answer to `01 <pid>`, or None if nobody answered.
+    """One answer to `01 <pid>`, or None if nobody answered.
 
     Several ECUs can answer, in any order, and each keeps its own distance counters. The
     answer most of them give wins, or the first one if they all differ.
     """
-    prefix = f"41{pid:02X}"
-    answers: Counter[bytes] = Counter()
-    for line in clean_lines(raw):
-        if line.startswith(prefix) and re.fullmatch(r"[0-9A-F]+", line):
-            data = line[len(prefix):]
-            answers[bytes.fromhex(data[: len(data) // 2 * 2])] += 1
+    answers = Counter(mode01_payloads(raw, pid))
     return answers.most_common(1)[0][0] if answers else None
 
 
@@ -113,6 +119,13 @@ def supported_pids(payload: bytes, base: int) -> set[int]:
 def decode_monitor_status(payload: bytes) -> tuple[bool, int]:
     """PID 01: (check engine light on, number of stored codes)."""
     return bool(payload[0] & 0x80), payload[0] & 0x7F
+
+
+def combine_monitor_status(payloads: list[bytes]) -> tuple[bool, int] | None:
+    """PID 01 over every ECU: light on if any asks for it, and all their codes."""
+    if not (statuses := [decode_monitor_status(p) for p in payloads if p]):
+        return None
+    return any(mil for mil, _ in statuses), sum(count for _, count in statuses)
 
 
 def _messages(lines: list[str]) -> list[str]:
@@ -251,6 +264,10 @@ class Elm327:
     async def mode01(self, pid: int, timeout: float = 3) -> bytes | None:
         return mode01_payload(await self.command(f"01{pid:02X}", timeout), pid)
 
+    async def monitor_status(self) -> tuple[bool, int] | None:
+        """(check engine light on, number of stored codes) over every ECU."""
+        return combine_monitor_status(mode01_payloads(await self.command("0101"), 0x01))
+
     async def request(self, header: int, rx: int | None, service: int, pid: int,
                       pid_bytes: int, flow_control: bool = False) -> bytes | None:
         """Ask one module for a service 21 or 22 value. Call broadcast() when done.
@@ -292,10 +309,13 @@ class Elm327:
             if base and base not in pids:
                 break
             # The first query may trigger a protocol search, which takes a while.
-            payload = await self.mode01(base, timeout=10 if base == 0 else 3)
-            if payload is None or len(payload) < 4:
+            raw = await self.command(f"01{base:02X}", timeout=10 if base == 0 else 3)
+            # Each ECU lists only its own PIDs.
+            payloads = [p for p in mode01_payloads(raw, base) if len(p) >= 4]
+            if not payloads:
                 break
-            pids |= supported_pids(payload, base)
+            for payload in payloads:
+                pids |= supported_pids(payload, base)
         return pids
 
     async def dtcs(self) -> list[str]:

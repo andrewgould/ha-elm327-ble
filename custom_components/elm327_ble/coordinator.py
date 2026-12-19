@@ -38,7 +38,7 @@ from .const import (
     RETRY_MIN,
     RUNNING_POLL_INTERVAL,
 )
-from .elm327 import PIDS, Elm327, Elm327Error, decode_monitor_status
+from .elm327 import PIDS, Elm327, Elm327Error
 from .obdb import Command, commands
 
 _LOGGER = logging.getLogger(__name__)
@@ -102,7 +102,7 @@ class Elm327Coordinator(DataUpdateCoordinator[CarState]):
             state.values = stored.get("values", {})
             state.mil = stored.get("mil")
             state.dtcs = stored.get("dtcs")
-            if (supported := stored.get("supported")) is not None:
+            if (supported := stored.get("supported_pids")) is not None:
                 state.supported = set(supported)
             if last_read := stored.get("last_read"):
                 state.last_read = dt_util.parse_datetime(last_read)
@@ -254,8 +254,8 @@ class Elm327Coordinator(DataUpdateCoordinator[CarState]):
             _LOGGER.info("%s: car supports PIDs %s", self.address,
                          " ".join(f"{p:02X}" for p in sorted(state.supported)))
         answered = False
-        if 0x01 in state.supported and (status := await elm.mode01(0x01)):
-            mil, count = decode_monitor_status(status)
+        if 0x01 in state.supported and (status := await elm.monitor_status()):
+            mil, count = status
             if mil != state.mil or count != len(state.dtcs or ()):
                 self._read_dtcs = True
             state.mil = mil
@@ -299,6 +299,7 @@ class Elm327Coordinator(DataUpdateCoordinator[CarState]):
                 "values": state.values,
                 "mil": state.mil,
                 "dtcs": state.dtcs,
-                "supported": sorted(state.supported),
+                # Up to 1.2.0 this was "supported" and held only one ECU's PIDs.
+                "supported_pids": sorted(state.supported),
                 "last_read": state.last_read.isoformat(),
             })

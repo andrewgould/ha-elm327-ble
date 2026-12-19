@@ -14,6 +14,10 @@ Versions follow [semantic versioning](https://semver.org/). The version in
   their receive filter. After the first round of manufacturer-specific
   readings, standard readings and trouble codes then came from one module only,
   so engine codes could be missed. The adapter is now reset instead.
+- **Every module counts.** The check engine light, the number of codes and the
+  list of supported readings now come from all modules that answer, not the
+  first one. A car may offer more readings than before: its list is read again
+  on the first drive.
 - When several modules answer a standard request with different values, the one
   most of them agree on is used. **Distance since codes cleared** could jump
   between two values while the car was parked.
