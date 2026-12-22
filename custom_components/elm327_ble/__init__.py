@@ -22,6 +22,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: Elm327ConfigEntry) -> bo
     await _async_fetch_signals(hass, entry)
     coordinator = Elm327Coordinator(hass, entry)
     entry.runtime_data = coordinator
+    # Before the platforms: entities take their first state from the coordinator.
+    await coordinator.async_load()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start()
     # The vehicle option decides which sensors exist, so options changes reload.

@@ -3,6 +3,13 @@
 Versions follow [semantic versioning](https://semver.org/). The version in
 `manifest.json` is what HACS installs, and each release tag must match it.
 
+## 1.2.2
+
+- **Last known readings after a restart.** The readings were saved, but the
+  sensors were created before they were loaded back, so a car that was away
+  when Home Assistant started showed every reading as unknown until it was next
+  read. They now show the last values the car gave, as intended.
+
 ## 1.2.1
 
 - **Adapters that connect but never answer.** Some adapters go silent at the

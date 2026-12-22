@@ -96,7 +96,10 @@ class Elm327Coordinator(DataUpdateCoordinator[CarState]):
     def poll_interval(self) -> float:
         return self.config_entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
 
-    async def async_start(self) -> None:
+    async def async_load(self) -> None:
+        """Restore the last readings. Runs before the entities are created, so a car
+        that's away when Home Assistant starts shows its last known values rather than
+        unknown until it's next read."""
         if stored := await self._store.async_load():
             state = self.data
             state.values = stored.get("values", {})
@@ -108,6 +111,7 @@ class Elm327Coordinator(DataUpdateCoordinator[CarState]):
                 state.last_read = dt_util.parse_datetime(last_read)
         self.data.in_range = bluetooth.async_address_present(self.hass, self.address, True)
 
+    async def async_start(self) -> None:
         entry = self.config_entry
         entry.async_on_unload(bluetooth.async_register_callback(
             self.hass, self._on_advertisement,
